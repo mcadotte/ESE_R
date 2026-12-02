@@ -4,9 +4,12 @@ library(tidyr)
 library(stringr)
 library(ggplot2)
 library(patchwork)
+library(tidytext)
+library(ggwordcloud)
 
 dat<-read.csv("data/ESE_survey_noID.csv")
 
+#Role matrix
 Roles <- dat |>
   select(ID, Role) |>
   mutate(Role = str_squish(Role)) |>
@@ -103,3 +106,36 @@ impact_change <- PRE |>
 ggsave("out/Likert_diff.pdf", LD, width = 5.5, height = 4)
 
 
+
+#make word clouds for free-form boxes
+cloud_counts <- dat |>
+  select(ID, Pre_other_elab, Why_ESE, Post_other_elab) |>
+  pivot_longer(-ID, names_to = "question", values_to = "response") |>
+  mutate(response = trimws(response)) |>
+  filter(!is.na(response), !tolower(response) %in% c("", "na", "n/a", "none")) |>
+  unnest_tokens(word, response) |>
+  filter(nchar(word) > 1, grepl("[[:alpha:]]", word)) |>
+  anti_join(distinct(stop_words, word), by = "word") |>
+  distinct(question, ID, word) |>
+  count(question, word, name = "respondents", sort = TRUE)
+
+plot_survey_cloud <- function(column,X) {
+  words <- cloud_counts |>
+    filter(question == column, respondents >= 2) |>
+    arrange(desc(respondents), word) |>
+    slice_head(n = 25)
+
+  ggplot(words, aes(label = word, size = respondents)) +
+    geom_text_wordcloud_area(seed = 6827,colour = "#577565") +
+    scale_size_area(max_size = 16, limits = c(0, max(cloud_counts$respondents))) +
+    labs(title = X) +
+    theme_void()
+}
+
+w1<-plot_survey_cloud("Pre_other_elab",X = "Hoped for impact (pre)")
+w2<-plot_survey_cloud("Why_ESE",X = "Why chose ESE")
+w3<-plot_survey_cloud("Post_other_elab",X = "Realized impact (post)")
+
+w_out<-(w1/ w2/ w3)
+
+ggsave("out/wordclouds.pdf", w_out, width = 6, height = 6)
