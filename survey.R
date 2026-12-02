@@ -90,17 +90,26 @@ impact_change <- PRE |>
     by = c("ID", "Impact"),
     relationship = "one-to-one") |>
   filter(!is.na(Pre), !is.na(Post)) |>
-  summarise(mean_change = mean(Post - Pre), n_pairs = n(), .by = Impact)
+  summarise(mean_change = mean(Post - Pre),
+    se_change = sd(Post - Pre) / sqrt(n()),n_pairs = n(),.by = Impact) |>
+  mutate(
+    margin = qt(0.975, df = n_pairs - 1) * se_change,
+    ci_lower = mean_change - margin,
+    ci_upper = mean_change + margin) |>
+  select(-margin)
 
  LD <- ggplot(impact_change, aes(x = mean_change, y = reorder(Impact, mean_change))) +
   geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_errorbar(aes(xmin = ci_lower, xmax = ci_upper),
+    orientation = "y", width = 0.18, colour = "#577565") +
   geom_point(size = 3,colour="#577565") +
    scale_y_discrete(expand = expansion(add = c(0.6, 1.35))) +
-    annotate("segment", x = 0, xend = -0.58, y = 7 + 0.95, yend = 7 + 0.95,
-      arrow = arrow(length = unit(2.5, "mm"), type = "open")) +
-    annotate("text", x = -0.29, y = 7 + 0.55,
+    annotate("segment", x = 0, xend = -0.9, y = 7 + 0.95, yend = 7 + 0.95,
+      arrow = arrow(length = unit(3, "mm"), type = "open")) +
+    annotate("text", x = -0.05, y = 7 + 0.55, hjust = 1,
       label = "Less impact than anticipated", size = 3.5)+
-  labs(x = "Mean change in rating (Post - Pre publication)", y = NULL) +
+  labs(x = "Mean change in rating (Post - Pre publication)", y = NULL,
+    caption = "Error bars: 95% confidence intervals") +
   theme_minimal()
 
 ggsave("out/Likert_diff.pdf", LD, width = 5.5, height = 4)
